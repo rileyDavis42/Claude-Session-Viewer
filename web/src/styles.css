@@ -1,0 +1,399 @@
+/*
+ * Structure only. Every font, color, size and spacing value reads a --cd-* token, so a theme
+ * (themes/*.json or themes/*.css) restyles everything without touching this file. The values
+ * below are fallbacks for when no theme loads.
+ */
+:root {
+	--cd-color-scheme: dark;
+	--cd-font-ui: system-ui, sans-serif;
+	--cd-font-mono: ui-monospace, Consolas, monospace;
+	--cd-font-size: 0.8125rem;
+	--cd-font-size-small: 0.75rem;
+	--cd-font-size-stat: 1.5rem;
+	--cd-font-weight-strong: 600;
+	--cd-line-height: 1.45;
+	--cd-color-bg: #111;
+	--cd-color-surface: #1a1a1a;
+	--cd-color-border: #333;
+	--cd-color-text: #ddd;
+	--cd-color-text-muted: #888;
+	--cd-color-accent: #6cf;
+	--cd-color-user: var(--cd-color-accent);
+	--cd-color-mcp: #c9f;
+	--cd-color-add: #6c6;
+	--cd-color-add-bg: rgb(102 204 102 / 0.15);
+	--cd-color-del: #e66;
+	--cd-color-del-bg: rgb(238 102 102 / 0.15);
+	--cd-color-hunk-bg: rgb(102 204 255 / 0.08);
+	--cd-color-drop: rgb(102 204 255 / 0.2);
+	--cd-space-1: 0.25rem;
+	--cd-space-2: 0.5rem;
+	--cd-space-3: 0.75rem;
+	--cd-radius: 0.25rem;
+	--cd-border-width: 1px;
+	--cd-tab-height: 2rem;
+	--cd-tab-font-size: var(--cd-font-size);
+	--cd-control-bg: var(--cd-color-bg);
+	--cd-control-border: var(--cd-color-border);
+	color-scheme: var(--cd-color-scheme);
+}
+
+/* Dockview's own variables, re-pointed at the tokens. The selector matches theme.service.ts's scope. */
+:root,
+.cd-dock .dockview-theme-dark,
+.cd-dock.dockview-theme-dark {
+	--dv-background-color: var(--cd-color-bg);
+	--dv-group-view-background-color: var(--cd-color-bg);
+	--dv-tabs-and-actions-container-background-color: var(--cd-color-surface);
+	--dv-tabs-and-actions-container-height: var(--cd-tab-height);
+	--dv-tabs-and-actions-container-font-size: var(--cd-tab-font-size);
+	--dv-activegroup-visiblepanel-tab-background-color: var(--cd-color-bg);
+	--dv-activegroup-hiddenpanel-tab-background-color: var(--cd-color-surface);
+	--dv-inactivegroup-visiblepanel-tab-background-color: var(--cd-color-bg);
+	--dv-inactivegroup-hiddenpanel-tab-background-color: var(--cd-color-surface);
+	--dv-activegroup-visiblepanel-tab-color: var(--cd-color-text);
+	--dv-activegroup-hiddenpanel-tab-color: var(--cd-color-text-muted);
+	--dv-inactivegroup-visiblepanel-tab-color: var(--cd-color-text-muted);
+	--dv-inactivegroup-hiddenpanel-tab-color: var(--cd-color-text-muted);
+	--dv-tab-divider-color: var(--cd-color-border);
+	--dv-separator-border: var(--cd-color-border);
+	--dv-paneview-header-border-color: var(--cd-color-border);
+	--dv-active-sash-color: var(--cd-color-accent);
+	--dv-drag-over-background-color: var(--cd-color-drop);
+	--dv-paneview-active-outline-color: var(--cd-color-accent);
+	color-scheme: var(--cd-color-scheme);
+}
+
+* {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	height: 100%;
+	margin: 0;
+}
+
+body {
+	background: var(--cd-color-bg);
+	color: var(--cd-color-text);
+	font-family: var(--cd-font-ui);
+	font-size: var(--cd-font-size);
+	line-height: var(--cd-line-height);
+}
+
+app-root {
+	display: flex;
+	flex-direction: column;
+	height: 100vh;
+}
+
+/* Dockview sizes itself to this element, so it needs a real height. */
+.cd-dock {
+	display: block;
+	flex: 1;
+	min-height: 0;
+}
+
+.cd-panel {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+}
+
+select,
+button {
+	background: var(--cd-control-bg);
+	color: inherit;
+	border: var(--cd-border-width) solid var(--cd-control-border);
+	border-radius: var(--cd-radius);
+	padding: var(--cd-space-1) var(--cd-space-2);
+	font: inherit;
+	cursor: pointer;
+}
+
+button[aria-pressed='true'] {
+	border-color: var(--cd-color-accent);
+	color: var(--cd-color-accent);
+}
+
+summary {
+	cursor: pointer;
+}
+
+pre {
+	margin: var(--cd-space-2) 0 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	max-height: 24rem;
+	overflow: auto;
+	font-family: var(--cd-font-mono);
+	font-size: var(--cd-font-size-small);
+}
+
+.cd-mono,
+.cd-tool-name,
+.cd-code,
+.cd-ln {
+	font-family: var(--cd-font-mono);
+}
+
+.cd-muted {
+	color: var(--cd-color-text-muted);
+}
+
+.cd-error {
+	color: var(--cd-color-del);
+}
+
+.cd-add {
+	color: var(--cd-color-add);
+}
+
+.cd-del {
+	color: var(--cd-color-del);
+}
+
+.cd-empty {
+	padding: var(--cd-space-3);
+}
+
+.cd-ellipsis {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cd-spacer {
+	flex: 1;
+}
+
+.cd-top-bar {
+	display: flex;
+	align-items: center;
+	gap: var(--cd-space-3);
+	padding: var(--cd-space-2) var(--cd-space-3);
+	background: var(--cd-color-surface);
+	border-bottom: var(--cd-border-width) solid var(--cd-color-border);
+}
+
+.cd-top-bar > select[aria-label='Session'] {
+	max-width: 32rem;
+}
+
+.cd-live {
+	color: var(--cd-color-del);
+}
+
+.cd-live[data-live='true'] {
+	color: var(--cd-color-add);
+}
+
+.cd-pane-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--cd-space-2);
+	padding: var(--cd-space-2) var(--cd-space-3);
+	border-bottom: var(--cd-border-width) solid var(--cd-color-border);
+}
+
+.cd-pane-body {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+}
+
+.cd-stick-bottom {
+	display: flex;
+	flex-direction: column-reverse;
+}
+
+.cd-field {
+	display: flex;
+	align-items: center;
+	gap: var(--cd-space-2);
+	min-width: 0;
+}
+
+.cd-field select {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.cd-segmented {
+	display: flex;
+	gap: var(--cd-space-1);
+	margin-left: auto;
+}
+
+.cd-msg {
+	margin: var(--cd-space-2) var(--cd-space-3);
+	padding: var(--cd-space-2);
+	border: var(--cd-border-width) solid var(--cd-color-border);
+	border-radius: var(--cd-radius);
+	background: var(--cd-color-surface);
+}
+
+.cd-msg[data-role='user'] {
+	border-color: var(--cd-color-user);
+}
+
+.cd-msg[data-mcp] {
+	border-color: var(--cd-color-mcp);
+}
+
+.cd-msg[data-error] {
+	border-color: var(--cd-color-del);
+}
+
+.cd-msg[data-kind='thinking'],
+.cd-msg[data-kind='result'] {
+	color: var(--cd-color-text-muted);
+}
+
+.cd-msg > summary {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--cd-space-2);
+}
+
+.cd-msg-role {
+	font-weight: var(--cd-font-weight-strong);
+	margin-bottom: var(--cd-space-1);
+}
+
+.cd-msg-text {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.cd-tool-name {
+	color: var(--cd-color-accent);
+}
+
+.cd-msg[data-mcp] .cd-tool-name {
+	color: var(--cd-color-mcp);
+}
+
+.cd-card {
+	padding: var(--cd-space-3);
+}
+
+.cd-card .cd-msg {
+	margin: var(--cd-space-2) 0 0;
+}
+
+.cd-card p {
+	margin: var(--cd-space-1) 0 0;
+}
+
+.cd-stat {
+	font-size: var(--cd-font-size-stat);
+	font-weight: var(--cd-font-weight-strong);
+}
+
+.cd-pairs {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: var(--cd-space-1) var(--cd-space-3);
+	margin: var(--cd-space-2) 0 0;
+}
+
+.cd-pairs dt {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cd-pairs dd,
+.cd-num {
+	margin: 0;
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+.cd-row {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	gap: var(--cd-space-2);
+	width: 100%;
+	margin-top: var(--cd-space-2);
+	text-align: left;
+}
+
+.cd-repo {
+	padding: var(--cd-space-2) var(--cd-space-3);
+	border-bottom: var(--cd-border-width) solid var(--cd-color-border);
+}
+
+.cd-file {
+	border-bottom: var(--cd-border-width) solid var(--cd-color-border);
+	content-visibility: auto;
+	contain-intrinsic-size: auto 2rem;
+}
+
+.cd-file > summary {
+	display: flex;
+	gap: var(--cd-space-2);
+	align-items: center;
+	padding: var(--cd-space-1) var(--cd-space-3);
+	background: var(--cd-color-surface);
+	position: sticky;
+	top: 0;
+}
+
+.cd-file-status {
+	font-size: var(--cd-font-size-small);
+	text-transform: uppercase;
+	color: var(--cd-color-text-muted);
+}
+
+.cd-file-status[data-status='added'] {
+	color: var(--cd-color-add);
+}
+
+.cd-file-status[data-status='deleted'] {
+	color: var(--cd-color-del);
+}
+
+.cd-diff {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: var(--cd-font-size-small);
+}
+
+.cd-diff td {
+	padding: 0 var(--cd-space-2);
+	vertical-align: top;
+}
+
+.cd-ln {
+	width: 1%;
+	text-align: right;
+	color: var(--cd-color-text-muted);
+	user-select: none;
+	white-space: nowrap;
+}
+
+.cd-code {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.cd-diff [data-line='add'] {
+	background: var(--cd-color-add-bg);
+}
+
+.cd-diff [data-line='del'] {
+	background: var(--cd-color-del-bg);
+}
+
+.cd-diff [data-line='hunk'] td {
+	color: var(--cd-color-text-muted);
+	background: var(--cd-color-hunk-bg);
+	padding: var(--cd-space-1) var(--cd-space-3);
+	font-family: var(--cd-font-mono);
+}

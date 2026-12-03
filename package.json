@@ -1,0 +1,14 @@
+{
+	"name": "claude-dashboard",
+	"private": true,
+	"type": "module",
+	"description": "Local dashboard for watching a Claude Code session: message log, code diff, MCP calls, tokens and cost.",
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"start": "node server/server.mjs",
+		"build": "npm --prefix web run build",
+		"dev": "npm --prefix web start"
+	}
+}

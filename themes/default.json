@@ -1,0 +1,42 @@
+{
+	"name": "Default",
+	"colorScheme": "dark",
+	"variables": {
+		"--cd-font-ui": "system-ui, sans-serif",
+		"--cd-font-mono": "ui-monospace, 'Cascadia Code', Consolas, monospace",
+		"--cd-font-size": "0.8125rem",
+		"--cd-font-size-small": "0.75rem",
+		"--cd-font-size-stat": "1.5rem",
+		"--cd-font-weight-strong": "600",
+		"--cd-line-height": "1.45",
+		"--cd-color-bg": "#111111",
+		"--cd-color-surface": "#1a1a1a",
+		"--cd-color-border": "#333333",
+		"--cd-color-text": "#dddddd",
+		"--cd-color-text-muted": "#888888",
+		"--cd-color-accent": "#66ccff",
+		"--cd-color-user": "#66ccff",
+		"--cd-color-mcp": "#cc99ff",
+		"--cd-color-add": "#66cc66",
+		"--cd-color-add-bg": "rgb(102 204 102 / 0.15)",
+		"--cd-color-del": "#ee6666",
+		"--cd-color-del-bg": "rgb(238 102 102 / 0.15)",
+		"--cd-color-hunk-bg": "rgb(102 204 255 / 0.08)",
+		"--cd-color-drop": "rgb(102 204 255 / 0.2)",
+		"--cd-control-bg": "#111111",
+		"--cd-control-border": "#333333",
+		"--cd-space-1": "0.25rem",
+		"--cd-space-2": "0.5rem",
+		"--cd-space-3": "0.75rem",
+		"--cd-radius": "0.25rem",
+		"--cd-border-width": "1px",
+		"--cd-tab-height": "2rem",
+		"--cd-tab-font-size": "0.8125rem"
+	},
+	"dock": {
+		"gap": 0,
+		"dndTabIndicator": "fill",
+		"tabGroupIndicator": "none",
+		"tabAnimation": "smooth"
+	}
+}
