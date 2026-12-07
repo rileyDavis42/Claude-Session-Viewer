@@ -21,6 +21,14 @@ import type { PanelContext } from '../dock/panel-context';
 				<div class="cd-stat cd-muted">n/a</div>
 				<p class="cd-muted">Reported by the status line script; not connected for this session.</p>
 			}
+			@if (dashboard.detail()?.estimatedCost; as estimate) {
+				<p class="cd-muted" [title]="'Prices from ' + estimate.pricing.source + ', updated ' + (estimate.pricing.updatedAt ?? 'never')">
+					Transcript estimate \${{ estimate.usd | number: '1.2-2' }}
+					@if (estimate.unpriced > 0) {
+						· {{ estimate.unpriced }} unpriced
+					}
+				</p>
+			}
 		</div>
 	`,
 })

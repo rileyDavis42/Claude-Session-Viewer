@@ -7,7 +7,8 @@ import { homedir } from 'node:os';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { diffRepo, headSha, isLinkedWorktree, repoRoot } from './git.mjs';
-import { listSubagents, readTranscript, sessionSignature, sumUsage } from './transcripts.mjs';
+import { pricingInfo, startPricing } from './pricing.mjs';
+import { listSubagents, messageCosts, readTranscript, sessionSignature, sumCost, sumUsage } from './transcripts.mjs';
 
 const PORT = Number(process.env.CLAUDE_DASHBOARD_PORT) || 4777;
 const HOST = '127.0.0.1';
@@ -203,6 +204,7 @@ async function sessionDetail(session) {
 	const toolCounts = new Map();
 	const mcpCalls = [];
 	const agents = [];
+	const estimate = { usd: 0, unpriced: 0 };
 	let main = null;
 
 	for (const agent of await agentsOf(session)) {
@@ -210,6 +212,9 @@ async function sessionDetail(session) {
 		if (agent.id === 'main') main = state;
 		const tokens = sumUsage(state);
 		for (const key of Object.keys(totals)) totals[key] += tokens[key];
+		const cost = sumCost(state);
+		estimate.usd += cost.usd;
+		estimate.unpriced += cost.unpriced;
 		for (const call of state.toolCalls) {
 			toolCounts.set(call.name, (toolCounts.get(call.name) ?? 0) + 1);
 			if (call.name.startsWith('mcp__')) {
@@ -227,6 +232,7 @@ async function sessionDetail(session) {
 		hooked: Object.keys(session.baselines).length > 0,
 		status: session.status,
 		tokens: totals,
+		estimatedCost: { ...estimate, pricing: pricingInfo() },
 		agents,
 		tools: [...toolCounts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
 		mcpCalls,
@@ -238,6 +244,12 @@ async function sessionMessages(session, agentId, since) {
 	if (!agent) return { total: 0, messages: [] };
 	const state = await readTranscript(agent.path);
 	return { total: state.messages.length, messages: state.messages.slice(since) };
+}
+
+async function sessionCosts(session, agentId) {
+	const agent = (await agentsOf(session)).find((candidate) => candidate.id === agentId);
+	if (!agent) return { responses: {}, results: {} };
+	return messageCosts(await readTranscript(agent.path));
 }
 
 // Every repo the session worked in, found from hook cwds, transcript cwds and edited file paths.
@@ -392,7 +404,8 @@ async function handle(req, res) {
 		else if (segments[3] === 'messages') {
 			const since = Math.max(0, Number(url.searchParams.get('since')) || 0);
 			sendJson(res, 200, await sessionMessages(session, url.searchParams.get('agent') ?? 'main', since));
-		} else if (segments[3] === 'diff') sendJson(res, 200, await sessionDiff(session, url.searchParams.get('base') ?? 'session'));
+		} else if (segments[3] === 'costs') sendJson(res, 200, await sessionCosts(session, url.searchParams.get('agent') ?? 'main'));
+		else if (segments[3] === 'diff') sendJson(res, 200, await sessionDiff(session, url.searchParams.get('base') ?? 'session'));
 		else sendJson(res, 404, { error: 'not found' });
 		return;
 	}
@@ -404,6 +417,9 @@ async function handle(req, res) {
 }
 
 await loadState();
+await startPricing(() => {
+	for (const stream of streams) stream.res.write(`event: changed\ndata: ${Date.now()}\n\n`);
+});
 watchThemes();
 createServer((req, res) => {
 	handle(req, res).catch((error) => {

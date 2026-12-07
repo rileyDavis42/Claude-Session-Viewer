@@ -2,10 +2,12 @@
 // Claude Code and may change, so every field is read defensively.
 import { open, readdir, readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
+import { costOf } from './pricing.mjs';
 
 const MAX_TEXT = 20000;
 const EDIT_TOOLS = ['Edit', 'Write', 'NotebookEdit'];
 const NEWLINE = 0x0a;
+const CHARS_PER_TOKEN = 3.5;
 const cache = new Map();
 
 function clip(text) {
@@ -26,8 +28,10 @@ function toBlock(part) {
 			return { kind: 'thinking', text: clip(String(part.thinking ?? '')) };
 		case 'tool_use':
 			return { kind: 'tool_use', id: part.id, name: String(part.name ?? ''), text: clip(JSON.stringify(part.input ?? {}, null, 2)) };
-		case 'tool_result':
-			return { kind: 'tool_result', id: part.tool_use_id, isError: part.is_error === true, text: clip(resultText(part.content)) };
+		case 'tool_result': {
+			const text = resultText(part.content);
+			return { kind: 'tool_result', id: part.tool_use_id, isError: part.is_error === true, text: clip(text), size: text.length };
+		}
 		default:
 			return { kind: 'other', text: `[${part?.type ?? 'unknown'}]` };
 	}
@@ -45,7 +49,33 @@ function newState() {
 		dirs: new Set(),
 		title: null,
 		firstPrompt: null,
+		firstPromptIsWeak: false,
 	};
+}
+
+const TITLE_LENGTH = 90;
+const COMMAND_NAME = /<command-name>([\s\S]*?)<\/command-name>/;
+const COMMAND_ARGS = /<command-args>([\s\S]*?)<\/command-args>/;
+const BASH_INPUT = /<bash-input>([\s\S]*?)<\/bash-input>/;
+const WRAPPER_BLOCKS = /<(local-command-[\w-]+|system-reminder|bash-[\w-]+|command-[\w-]+)>[\s\S]*?<\/\1>/g;
+
+/**
+ * Turns a user prompt into a session title: slash commands and ! commands read as typed, and
+ * Claude Code's wrapper blocks are dropped. An argument-less command such as /login is "weak",
+ * so a later real prompt replaces it.
+ */
+function promptTitle(text) {
+	const command = text.match(COMMAND_NAME)?.[1]?.trim();
+	if (command) {
+		const args = text.match(COMMAND_ARGS)?.[1]?.trim() ?? '';
+		const name = command.startsWith('/') ? command : `/${command}`;
+		return { text: `${name} ${args}`.replace(/\s+/g, ' ').trim().slice(0, TITLE_LENGTH), weak: args === '' };
+	}
+	const bash = text.match(BASH_INPUT)?.[1]?.trim();
+	if (bash) return { text: `! ${bash}`.replace(/\s+/g, ' ').slice(0, TITLE_LENGTH), weak: true };
+	const plain = text.replace(WRAPPER_BLOCKS, ' ').replace(/\s+/g, ' ').trim();
+	if (plain.startsWith('[Request interrupted')) return null;
+	return plain ?{ text: plain.slice(0, TITLE_LENGTH), weak: false } : null;
 }
 
 function ingest(state, entry) {
@@ -85,9 +115,13 @@ function ingest(state, entry) {
 		}
 	}
 
-	if (entry.type === 'user' && state.firstPrompt === null && entry.isMeta !== true) {
+	if (entry.type === 'user' && (state.firstPrompt === null || state.firstPromptIsWeak) && entry.isMeta !== true) {
 		const text = blocks.find((block) => block.kind === 'text')?.text;
-		if (text) state.firstPrompt = text.replace(/\s+/g, ' ').slice(0, 90);
+		const prompt = text ? promptTitle(text) : null;
+		if (prompt && (state.firstPrompt === null || !prompt.weak)) {
+			state.firstPrompt = prompt.text;
+			state.firstPromptIsWeak = prompt.weak;
+		}
 	}
 
 	state.messages.push({
@@ -95,6 +129,7 @@ function ingest(state, entry) {
 		role: entry.type,
 		timestamp: entry.timestamp ?? null,
 		model: message.model ?? null,
+		responseId: entry.type === 'assistant' && typeof message.id === 'string' ? message.id : null,
 		blocks,
 	});
 }
@@ -149,6 +184,61 @@ export function sumUsage(state) {
 		totals.cacheRead += Number(usage.cache_read_input_tokens) || 0;
 	}
 	return totals;
+}
+
+/**
+ * Cost of each API response, keyed by the uuid of the response's last transcript line, and an
+ * estimate for each tool result: the next response's newly-cached input, split by result size.
+ */
+export function messageCosts(state) {
+	const lastLine = new Map();
+	const results = {};
+	let pending = [];
+
+	const settle = (response) => {
+		const cost = costOf(response.model, state.usageByMessageId.get(response.responseId));
+		const totalSize = pending.reduce((sum, result) => sum + result.size, 0);
+		const addedTokens = cost ? cost.tokens.input + cost.tokens.cacheWrite : 0;
+		if (cost && totalSize > 0 && addedTokens > 0) {
+			const perToken = (cost.parts.input + cost.parts.cacheWrite) / addedTokens;
+			// After a cache expiry the whole context is re-written, so a result is never billed beyond its own size.
+			for (const result of pending) {
+				const share = (addedTokens * result.size) / totalSize;
+				results[result.key] = Math.min(share, result.size / CHARS_PER_TOKEN) * perToken;
+			}
+		}
+		pending = [];
+	};
+
+	for (const message of state.messages) {
+		if (message.responseId) {
+			if (!lastLine.has(message.responseId)) settle(message);
+			lastLine.set(message.responseId, message);
+		} else {
+			message.blocks.forEach((block, index) => {
+				if (block.kind === 'tool_result') pending.push({ key: `${message.uuid}:${index}`, size: block.size ?? block.text.length });
+			});
+		}
+	}
+
+	const responses = {};
+	for (const [responseId, message] of lastLine) {
+		const cost = costOf(message.model, state.usageByMessageId.get(responseId));
+		if (cost && cost.usd > 0) responses[message.uuid] = { usd: cost.usd, model: message.model, tokens: cost.tokens };
+	}
+	return { responses, results };
+}
+
+export function sumCost(state) {
+	let usd = 0;
+	let unpriced = 0;
+	const models = new Map(state.messages.filter((message) => message.responseId).map((message) => [message.responseId, message.model]));
+	for (const [responseId, usage] of state.usageByMessageId) {
+		const cost = costOf(models.get(responseId), usage);
+		if (cost) usd += cost.usd;
+		else unpriced++;
+	}
+	return { usd, unpriced };
 }
 
 function subagentDir(transcriptPath) {

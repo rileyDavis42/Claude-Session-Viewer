@@ -48,6 +48,7 @@ export interface SessionDetail {
 	hooked: boolean;
 	status: SessionStatus | null;
 	tokens: Tokens;
+	estimatedCost: { usd: number; unpriced: number; pricing: { source: string; updatedAt: string | null; overrides: string[] } };
 	agents: AgentSummary[];
 	tools: { name: string; count: number }[];
 	mcpCalls: McpCall[];
@@ -59,6 +60,7 @@ export interface Block {
 	id?: string;
 	name?: string;
 	isError?: boolean;
+	size?: number;
 }
 
 export interface Message {
@@ -66,6 +68,7 @@ export interface Message {
 	role: 'user' | 'assistant';
 	timestamp: string | null;
 	model: string | null;
+	responseId: string | null;
 	blocks: Block[];
 }
 
@@ -82,3 +85,15 @@ export interface RepoDiff {
 }
 
 export type DiffBase = 'session' | 'branch' | 'uncommitted';
+
+export interface ResponseCost {
+	usd: number;
+	model: string;
+	tokens: Tokens;
+}
+
+/** Response costs keyed by message uuid; result estimates keyed by `${uuid}:${blockIndex}`. */
+export interface MessageCosts {
+	responses: Record<string, ResponseCost>;
+	results: Record<string, number>;
+}

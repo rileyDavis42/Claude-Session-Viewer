@@ -20,6 +20,7 @@
 	--cd-color-accent: #6cf;
 	--cd-color-user: var(--cd-color-accent);
 	--cd-color-mcp: #c9f;
+	--cd-color-cost: #db6;
 	--cd-color-add: #6c6;
 	--cd-color-add-bg: rgb(102 204 102 / 0.15);
 	--cd-color-del: #e66;
@@ -258,6 +259,20 @@ pre {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--cd-space-2);
+}
+
+.cd-cost {
+	margin-left: auto;
+	font-family: var(--cd-font-mono);
+	font-size: var(--cd-font-size-small);
+	color: var(--cd-color-cost);
+	white-space: nowrap;
+}
+
+.cd-cost[data-cost='response'] {
+	display: flex;
+	justify-content: flex-end;
+	margin: calc(-1 * var(--cd-space-1)) var(--cd-space-3) var(--cd-space-2);
 }
 
 .cd-msg-role {

@@ -17,6 +17,7 @@
 		"--cd-color-accent": "#66ccff",
 		"--cd-color-user": "#66ccff",
 		"--cd-color-mcp": "#cc99ff",
+		"--cd-color-cost": "#ddbb66",
 		"--cd-color-add": "#66cc66",
 		"--cd-color-add-bg": "rgb(102 204 102 / 0.15)",
 		"--cd-color-del": "#ee6666",

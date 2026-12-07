@@ -1,5 +1,5 @@
 import { Injectable, computed, signal } from '@angular/core';
-import type { DiffBase, MessagePage, RepoDiff, SessionDetail, SessionSummary } from './api-types';
+import type { DiffBase, MessageCosts, MessagePage, RepoDiff, SessionDetail, SessionSummary } from './api-types';
 import { parseDiff } from './parse-diff';
 
 const REFRESH_DEBOUNCE_MS = 800;
@@ -57,6 +57,10 @@ export class DashboardService {
 
 	fetchMessages(sessionId: string, agentId: string, since: number): Promise<MessagePage | null> {
 		return this.#get<MessagePage>(`/api/sessions/${sessionId}/messages?agent=${encodeURIComponent(agentId)}&since=${since}`);
+	}
+
+	fetchCosts(sessionId: string, agentId: string): Promise<MessageCosts | null> {
+		return this.#get<MessageCosts>(`/api/sessions/${sessionId}/costs?agent=${encodeURIComponent(agentId)}`);
 	}
 
 	#connect(id: string): void {

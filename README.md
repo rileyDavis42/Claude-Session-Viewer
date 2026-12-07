@@ -45,6 +45,27 @@ in `CLAUDE_DASHBOARD_THEMES`), are picked in the top bar, and reload live when t
 | MCP calls, tokens   | The same transcripts (tool calls and per-message usage, main agent plus subagents)  |
 | Diff                | `git diff` in every repo or worktree the session's hooks reported                   |
 | Cost, context %     | The status line payload (`cost.total_cost_usd`), forwarded by `server/statusline.mjs` |
+| Per-message cost    | Transcript token usage × model prices (see below)                                   |
+
+### Per-message cost
+
+The Messages pane's **Cost** checkbox shows a dollar figure under each model response and a
+`+$` estimate on each tool result (what adding that result to the context cost on the next
+response, capped at the result's own size). The Cost pane also shows the transcript total beside
+the status line's figure; it runs a few percent low because some of Claude Code's own API calls
+never reach the transcript.
+
+Prices come from [LiteLLM's price table](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json),
+fetched at startup when the cache (`server/.pricing-cache.json`) is over 12 hours old, every 12
+hours after that, and right away (at most hourly) when a model with no price shows up. To pin or
+fix a price, create `pricing.json` at the repo root; it overrides the table per model and reloads
+on save:
+
+```json
+{ "models": { "claude-opus-5-5": { "input_cost_per_token": 0.000004, "output_cost_per_token": 0.00002 } } }
+```
+
+`CLAUDE_DASHBOARD_PRICING_URL` points the fetch at a different table of the same shape.
 
 A session shows up without hooks, but then "Since session start" has no baseline and falls back
 to the merge-base with master, and worktrees the session moves into are not picked up.

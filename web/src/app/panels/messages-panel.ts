@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, type OnInit, inject, input, signal } from '@angular/core';
-import type { Message } from '../api-types';
+import type { Message, MessageCosts, ResponseCost } from '../api-types';
 import { DashboardService } from '../dashboard.service';
 import type { PanelContext } from '../dock/panel-context';
 
@@ -15,6 +15,10 @@ import type { PanelContext } from '../dock/panel-context';
 						<option [value]="agent.id" [selected]="agent.id === agentId()">{{ agent.type }} ({{ agent.messages }}) {{ agent.description }}</option>
 					}
 				</select>
+			</label>
+			<label class="cd-field" title="Estimated from transcript token usage and current model prices">
+				<input type="checkbox" [checked]="showCost()" (change)="onShowCostChange($event)" />
+				<span class="cd-muted">Cost</span>
 			</label>
 		</div>
 		<!-- column-reverse keeps the view pinned to the newest message without any scroll scripting -->
@@ -45,11 +49,19 @@ import type { PanelContext } from '../dock/panel-context';
 							}
 							@case ('tool_result') {
 								<details class="cd-msg" data-kind="result" [attr.data-error]="block.isError ? '' : null">
-									<summary>{{ block.isError ? 'tool error' : 'tool result' }}</summary>
+									<summary>
+										{{ block.isError ? 'tool error' : 'tool result' }}
+										@if (showCost() && costs()?.results?.[message.uuid + ':' + $index]; as resultUsd) {
+											<span class="cd-cost" data-cost="result" title="Estimated cost of adding this result to the context">+{{ usd(resultUsd) }}</span>
+										}
+									</summary>
 									<pre>{{ block.text }}</pre>
 								</details>
 							}
 						}
+					}
+					@if (showCost() && costs()?.responses?.[message.uuid]; as cost) {
+						<div class="cd-cost" data-cost="response" [title]="breakdown(cost)">{{ usd(cost.usd) }}</div>
 					}
 				} @empty {
 					<p class="cd-muted cd-empty">No messages yet.</p>
@@ -63,6 +75,8 @@ export class MessagesPanel implements OnInit {
 	readonly dashboard = inject(DashboardService);
 	readonly agentId = signal('main');
 	readonly messages = signal<Message[]>([]);
+	readonly showCost = signal(false);
+	readonly costs = signal<MessageCosts | null>(null);
 
 	#loadedFor: string | null = null;
 
@@ -74,6 +88,7 @@ export class MessagesPanel implements OnInit {
 	ngOnInit(): void {
 		const saved = this.context().params['agentId'];
 		if (typeof saved === 'string') this.agentId.set(saved);
+		this.showCost.set(this.context().params['showCost'] === true);
 		void this.#load();
 	}
 
@@ -89,6 +104,22 @@ export class MessagesPanel implements OnInit {
 		void this.#load();
 	}
 
+	onShowCostChange(event: Event): void {
+		if (!(event.target instanceof HTMLInputElement)) return;
+		this.showCost.set(event.target.checked);
+		this.context().api.updateParameters({ showCost: event.target.checked });
+		void this.#loadCosts();
+	}
+
+	usd(value: number): string {
+		return `$${value < 0.01 ? value.toFixed(4) : value.toFixed(3)}`;
+	}
+
+	breakdown(cost: ResponseCost): string {
+		const { input, output, cacheWrite, cacheRead } = cost.tokens;
+		return `${cost.model}\ninput ${input} · output ${output}\ncache write ${cacheWrite} · cache read ${cacheRead}`;
+	}
+
 	time(timestamp: string | null): string {
 		return timestamp ? new Date(timestamp).toLocaleTimeString() : '';
 	}
@@ -101,10 +132,21 @@ export class MessagesPanel implements OnInit {
 		if (key !== this.#loadedFor) {
 			this.#loadedFor = key;
 			this.messages.set([]);
+			this.costs.set(null);
 		}
 		const since = this.messages().length;
 		const page = await this.dashboard.fetchMessages(session, agent, since);
 		if (!page || this.#loadedFor !== key || this.messages().length !== since) return;
 		if (page.messages.length > 0) this.messages.update((current) => [...current, ...page.messages]);
+		await this.#loadCosts();
+	}
+
+	// Refetched whole each time: a result's cost depends on the response after it, and prices can change.
+	async #loadCosts(): Promise<void> {
+		const session = this.dashboard.selectedId();
+		const key = this.#loadedFor;
+		if (!session || !this.showCost()) return;
+		const costs = await this.dashboard.fetchCosts(session, this.agentId());
+		if (costs && this.#loadedFor === key) this.costs.set(costs);
 	}
 }
