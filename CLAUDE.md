@@ -15,7 +15,7 @@ stale; the user syncs them by hand, so don't edit them.
   - `transcripts.mjs`: reads `~/.claude/projects/**.jsonl`: messages, subagents, usage, `messageCosts`/`sumCost`, and session titles (`promptTitle`).
   - `pricing.mjs`: model prices from LiteLLM's table, cached in `server/.pricing-cache.json` and refreshed every 12h (or right away, at most hourly, when an unpriced model shows up). A root `pricing.json` overrides prices per model.
   - `git.mjs`: diffs for the repos and worktrees the hooks reported.
-  - `statusline.mjs`: the Claude Code status line command. It prints the cost and forwards the payload to the server.
+  - `statusline.mjs`: the Claude Code status line command. It prints the cost and forwards the payload to the server. This is the reference copy. The live one is `~/dotfiles/claude/statusline.mjs`, so copy any change over.
 - `web/`: Angular 22 app (standalone components, signals, `OnPush`, `@if`/`@for` control flow, `inject()`).
   - `app/dashboard.service.ts`: all API calls and state. `app/api-types.ts`: the server response shapes. Keep both in step with `server.mjs`.
   - `app/panels/*-panel.ts`: one dockview pane each, registered in `app/dock/panel-registry.ts`.

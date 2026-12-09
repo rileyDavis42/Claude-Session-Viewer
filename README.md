@@ -86,11 +86,15 @@ request fails fast and Claude Code carries on.
 
 Keep the existing `SessionStart` session-id hook; add the new entry beside it.
 
-Status line: replace the current command (it prints the same `Cost: $x.xx`).
+Status line: copy `server/statusline.mjs` somewhere outside this repo (it has no imports), such as
+your dotfiles, and point the status line at it. It prints `Cost: $x.xx` and forwards the payload
+to the dashboard; a dashboard that isn't running doesn't break it.
 
 ```json
 "statusLine": {
   "type": "command",
-  "command": "node \"C:/Users/RDavis2/Documents/Helper Applications/Claude-Session-Viewer/server/statusline.mjs\""
+  "command": "node \"C:/Users/RDavis2/dotfiles/claude/statusline.mjs\""
 }
 ```
+
+The copy here is the reference; after changing it, copy it over again.
