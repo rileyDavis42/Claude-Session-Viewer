@@ -91,6 +91,6 @@ Status line: replace the current command (it prints the same `Cost: $x.xx`).
 ```json
 "statusLine": {
   "type": "command",
-  "command": "node \"C:/Users/RDavis2/Documents/Helper Applications/claude-dashboard/server/statusline.mjs\""
+  "command": "node \"C:/Users/RDavis2/Documents/Helper Applications/Claude-Session-Viewer/server/statusline.mjs\""
 }
 ```
