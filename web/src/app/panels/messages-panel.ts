@@ -1,10 +1,12 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, type OnInit, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, type OnInit, computed, inject, input, signal } from '@angular/core';
 import type { Message, MessageCosts, ResponseCost } from '../api-types';
 import { DashboardService } from '../dashboard.service';
 import type { PanelContext } from '../dock/panel-context';
+import { MarkdownView } from '../markdown-view';
 
 @Component({
 	selector: 'app-messages-panel',
+	imports: [MarkdownView],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<div class="cd-pane-head">
@@ -28,9 +30,18 @@ import type { PanelContext } from '../dock/panel-context';
 					@for (block of message.blocks; track $index) {
 						@switch (block.kind) {
 							@case ('text') {
-								<div class="cd-msg" [attr.data-role]="message.role">
-									<div class="cd-msg-role">{{ message.role }} <span class="cd-muted">{{ time(message.timestamp) }}</span></div>
-									<div class="cd-msg-text">{{ block.text }}</div>
+								<div class="cd-msg" [attr.data-role]="message.role" [attr.data-injected]="message.injected ? '' : null">
+									<div class="cd-msg-role">{{ message.injected ? 'injected context' : message.role }} <span class="cd-muted">{{ time(message.timestamp) }}</span></div>
+									@if (message.role === 'user' && !message.injected) {
+										<div class="cd-msg-text" [attr.data-clamped]="isClamped(message.uuid, $index, block.text) ? '' : null">{{ block.text }}</div>
+									} @else {
+										<div class="cd-msg-body" [attr.data-clamped]="isClamped(message.uuid, $index, block.text) ? '' : null">
+											<app-markdown [text]="block.text" />
+										</div>
+									}
+									@if (block.text.length > longText) {
+										<button type="button" class="cd-msg-toggle" (click)="toggle(message.uuid + ':' + $index)">{{ expanded().has(message.uuid + ':' + $index) ? 'Show less' : 'Show more (' + block.text.length + ' chars)' }}</button>
+									}
 								</div>
 							}
 							@case ('thinking') {
@@ -52,7 +63,9 @@ import type { PanelContext } from '../dock/panel-context';
 									<summary>
 										{{ block.isError ? 'tool error' : 'tool result' }}
 										@if (showCost() && costs()?.results?.[message.uuid + ':' + $index]; as resultUsd) {
-											<span class="cd-cost" data-cost="result" title="Estimated cost of adding this result to the context">+{{ usd(resultUsd) }}</span>
+											@if (resultUsd >= 0.0001) {
+												<span class="cd-cost" data-cost="result" title="Estimated cost of adding this result to the context">+{{ usd(resultUsd) }}</span>
+											}
 										}
 									</summary>
 									<pre>{{ block.text }}</pre>
@@ -61,7 +74,7 @@ import type { PanelContext } from '../dock/panel-context';
 						}
 					}
 					@if (showCost() && costs()?.responses?.[message.uuid]; as cost) {
-						<div class="cd-cost" data-cost="response" [title]="breakdown(cost)">{{ usd(cost.usd) }}</div>
+						<div class="cd-cost" data-cost="response" [title]="breakdown(cost)">{{ usd(cost.usd) }}<span class="cd-muted"> / {{ usd(runningTotals().get(message.uuid) ?? cost.usd) }}</span></div>
 					}
 				} @empty {
 					<p class="cd-muted cd-empty">No messages yet.</p>
@@ -77,6 +90,22 @@ export class MessagesPanel implements OnInit {
 	readonly messages = signal<Message[]>([]);
 	readonly showCost = signal(false);
 	readonly costs = signal<MessageCosts | null>(null);
+	// Past this many characters a message is clamped behind a Show more button, so a pasted skill body can't bury the log.
+	readonly longText = 1200;
+	readonly expanded = signal<ReadonlySet<string>>(new Set());
+	// Cost so far in this agent's log, keyed by the message that carries each response's cost badge.
+	readonly runningTotals = computed(() => {
+		const responses = this.costs()?.responses ?? {};
+		const totals = new Map<string, number>();
+		let sum = 0;
+		for (const message of this.messages()) {
+			const cost = responses[message.uuid];
+			if (!cost) continue;
+			sum += cost.usd;
+			totals.set(message.uuid, sum);
+		}
+		return totals;
+	});
 
 	#loadedFor: string | null = null;
 
@@ -90,6 +119,18 @@ export class MessagesPanel implements OnInit {
 		if (typeof saved === 'string') this.agentId.set(saved);
 		this.showCost.set(this.context().params['showCost'] === true);
 		void this.#load();
+	}
+
+	isClamped(uuid: string, index: number, text: string): boolean {
+		return text.length > this.longText && !this.expanded().has(`${uuid}:${index}`);
+	}
+
+	toggle(key: string): void {
+		this.expanded.update((current) => {
+			const next = new Set(current);
+			if (!next.delete(key)) next.add(key);
+			return next;
+		});
 	}
 
 	onAgentChange(event: Event): void {

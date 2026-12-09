@@ -48,6 +48,7 @@ function newState() {
 		cwd: null,
 		dirs: new Set(),
 		title: null,
+		aiTitle: null,
 		firstPrompt: null,
 		firstPromptIsWeak: false,
 	};
@@ -83,7 +84,9 @@ function ingest(state, entry) {
 		state.cwd = entry.cwd;
 		state.dirs.add(entry.cwd);
 	}
+	// A name the user set wins; Claude Code's generated ai-title names the sessions they haven't renamed.
 	if (typeof entry.customTitle === 'string') state.title = entry.customTitle;
+	if (typeof entry.aiTitle === 'string') state.aiTitle = entry.aiTitle;
 	if (entry.type !== 'user' && entry.type !== 'assistant') return;
 	const message = entry.message;
 	if (!message) return;
@@ -128,6 +131,8 @@ function ingest(state, entry) {
 		uuid: entry.uuid ?? `${state.messages.length}`,
 		role: entry.type,
 		timestamp: entry.timestamp ?? null,
+		// Skill bodies and hook output are logged as user messages with isMeta; the UI labels them so they don't pass for a typed prompt.
+		injected: entry.type === 'user' && entry.isMeta === true,
 		model: message.model ?? null,
 		responseId: entry.type === 'assistant' && typeof message.id === 'string' ? message.id : null,
 		blocks,
@@ -135,7 +140,20 @@ function ingest(state, entry) {
 }
 
 /** Reads whatever was appended since the last call and returns the cumulative parsed state. */
-export async function readTranscript(path) {
+export function readTranscript(path) {
+	// Callers overlap (SSE refresh, several API requests). Two reads starting from the same offset would ingest the same lines twice, so each file's reads run one at a time.
+	const run = (inFlight.get(path) ?? Promise.resolve()).then(() => readNew(path));
+	const tail = run.catch(() => {});
+	inFlight.set(path, tail);
+	void tail.then(() => {
+		if (inFlight.get(path) === tail) inFlight.delete(path);
+	});
+	return run;
+}
+
+const inFlight = new Map();
+
+async function readNew(path) {
 	let state = cache.get(path);
 	if (!state) {
 		state = newState();

@@ -67,6 +67,8 @@ export interface Message {
 	uuid: string;
 	role: 'user' | 'assistant';
 	timestamp: string | null;
+	/** True for harness-injected user messages (skill bodies, hook output). */
+	injected: boolean;
 	model: string | null;
 	responseId: string | null;
 	blocks: Block[];

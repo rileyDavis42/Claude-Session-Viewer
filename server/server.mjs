@@ -179,7 +179,7 @@ async function listSessions() {
 		const state = await readTranscript(session.transcriptPath);
 		rows.push({
 			id: session.id,
-			title: state.title ?? state.firstPrompt ?? session.id,
+			title: state.title ?? state.aiTitle ?? state.firstPrompt ?? session.id,
 			cwd: session.cwd ?? state.cwd,
 			updatedAt: Math.max(info.mtimeMs, session.status?.at ?? 0),
 			hooked: Object.keys(session.baselines).length > 0,
@@ -227,7 +227,7 @@ async function sessionDetail(session) {
 	mcpCalls.sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
 	return {
 		id: session.id,
-		title: main?.title ?? main?.firstPrompt ?? session.id,
+		title: main?.title ?? main?.aiTitle ?? main?.firstPrompt ?? session.id,
 		cwd: session.cwd ?? main?.cwd ?? null,
 		hooked: Object.keys(session.baselines).length > 0,
 		status: session.status,
