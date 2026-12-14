@@ -47,6 +47,8 @@ export interface SessionDetail {
 	cwd: string | null;
 	hooked: boolean;
 	status: SessionStatus | null;
+	/** True when the session's WezTerm pane is registered, so messages can be typed into it. */
+	canSend: boolean;
 	tokens: Tokens;
 	estimatedCost: { usd: number; unpriced: number; pricing: { source: string; updatedAt: string | null; overrides: string[] } };
 	agents: AgentSummary[];
@@ -86,7 +88,34 @@ export interface RepoDiff {
 	untrackedOmitted: number;
 }
 
-export type DiffBase = 'session' | 'branch' | 'uncommitted';
+export interface DocFile {
+	path: string;
+	name: string;
+	/** The agent type that wrote it, or `canvas` for a file dropped in the session's canvas folder. */
+	agent: string;
+	updatedAt: number;
+	size: number;
+}
+
+export interface VisualFile {
+	name: string;
+	updatedAt: number;
+	size: number;
+}
+
+export interface SessionFiles {
+	docs: DocFile[];
+	visuals: VisualFile[];
+	canvasDir: string | null;
+}
+
+export interface DocContent {
+	path: string;
+	updatedAt: number;
+	text: string;
+}
+
+export type DiffBase ='session' | 'branch' | 'uncommitted';
 
 export interface ResponseCost {
 	usd: number;

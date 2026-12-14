@@ -47,6 +47,7 @@ function newState() {
 		toolCallsById: new Map(),
 		cwd: null,
 		dirs: new Set(),
+		writtenFiles: new Set(),
 		title: null,
 		aiTitle: null,
 		firstPrompt: null,
@@ -95,7 +96,10 @@ function ingest(state, entry) {
 	if (Array.isArray(message.content)) {
 		for (const part of message.content) {
 			const filePath = part?.type === 'tool_use' && EDIT_TOOLS.includes(part.name) ? part.input?.file_path : null;
-			if (typeof filePath === 'string') state.dirs.add(dirname(filePath));
+			if (typeof filePath === 'string') {
+				state.dirs.add(dirname(filePath));
+				state.writtenFiles.add(filePath);
+			}
 		}
 	}
 

@@ -24,17 +24,14 @@ export class LayoutService {
 		this.#api = null;
 	}
 
-	/** Opens a pane, or focuses it when only one of its kind may exist. */
+	/** Opens a new pane, or focuses the existing one when the kind allows only a single instance. */
 	open(kind: string, params: Record<string, unknown> = {}): void {
 		const api = this.#api;
 		const definition = PANELS_BY_KIND.get(kind);
 		if (!api || !definition) return;
 
-		const existing = api.panels.find((panel) => {
-			if (panel.api.component !== kind) return false;
-			if (!definition.multiple) return true;
-			return Object.keys(params).length > 0 && Object.entries(params).every(([key, value]) => panel.api.getParameters()[key] === value);
-		});
+		// Like an IDE, asking for a pane again opens another one, even with identical params.
+		const existing = definition.multiple ? undefined : api.panels.find((panel) => panel.api.component === kind);
 		if (existing) {
 			existing.api.setActive();
 			return;

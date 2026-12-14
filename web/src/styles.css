@@ -114,6 +114,45 @@ button {
 	cursor: pointer;
 }
 
+/* Drawn by hand so every part is a --cd-checkbox-* token. Unset tokens fall back to the control and accent colors, so older themes still look right. */
+input[type='checkbox'] {
+	appearance: none;
+	display: inline-grid;
+	place-content: center;
+	flex: none;
+	width: var(--cd-checkbox-size, 1rem);
+	height: var(--cd-checkbox-size, 1rem);
+	margin: 0;
+	background: var(--cd-checkbox-bg, var(--cd-control-bg));
+	border: var(--cd-border-width) solid var(--cd-checkbox-border, var(--cd-control-border));
+	border-radius: var(--cd-checkbox-radius, var(--cd-radius));
+	cursor: pointer;
+}
+
+input[type='checkbox']::after {
+	content: '';
+	width: calc(var(--cd-checkbox-size, 1rem) * 0.28);
+	height: calc(var(--cd-checkbox-size, 1rem) * 0.55);
+	border: solid var(--cd-checkbox-check-color, var(--cd-color-bg));
+	border-width: 0 var(--cd-checkbox-check-width, 2px) var(--cd-checkbox-check-width, 2px) 0;
+	transform: translateY(-10%) rotate(45deg);
+	opacity: 0;
+}
+
+input[type='checkbox']:checked {
+	background: var(--cd-checkbox-checked-bg, var(--cd-color-accent));
+	border-color: var(--cd-checkbox-checked-border, var(--cd-checkbox-checked-bg, var(--cd-color-accent)));
+}
+
+input[type='checkbox']:checked::after {
+	opacity: 1;
+}
+
+input[type='checkbox']:focus-visible {
+	outline: var(--cd-border-width) solid var(--cd-color-accent);
+	outline-offset: 2px;
+}
+
 button[aria-pressed='true'] {
 	border-color: var(--cd-color-accent);
 	color: var(--cd-color-accent);
@@ -334,6 +373,81 @@ pre {
 	border-radius: var(--cd-radius);
 }
 
+.cd-md-list li[data-depth='1'] {
+	margin-left: calc(var(--cd-space-3) * 2);
+}
+
+.cd-md-list li[data-depth='2'] {
+	margin-left: calc(var(--cd-space-3) * 4);
+}
+
+.cd-md-list li[data-depth='3'] {
+	margin-left: calc(var(--cd-space-3) * 6);
+}
+
+.cd-md-link {
+	color: var(--cd-color-accent);
+	overflow-wrap: anywhere;
+}
+
+.cd-md-quote {
+	margin: 0 0 var(--cd-space-2);
+	padding-left: var(--cd-space-3);
+	border-left: calc(var(--cd-border-width) * 3) solid var(--cd-color-border);
+	color: var(--cd-color-text-muted);
+}
+
+.cd-md-rule {
+	border: 0;
+	border-top: var(--cd-border-width) solid var(--cd-color-border);
+	margin: var(--cd-space-3) 0;
+}
+
+.cd-md-table-wrap {
+	overflow-x: auto;
+	margin: 0 0 var(--cd-space-2);
+}
+
+.cd-md-table {
+	border-collapse: collapse;
+}
+
+.cd-md-table th,
+.cd-md-table td {
+	padding: var(--cd-space-1) var(--cd-space-2);
+	border: var(--cd-border-width) solid var(--cd-color-border);
+	text-align: left;
+	vertical-align: top;
+}
+
+.cd-md-table th {
+	background: var(--cd-color-surface);
+	font-weight: var(--cd-font-weight-strong);
+}
+
+.cd-md-inline-code[data-strong] {
+	font-weight: var(--cd-font-weight-strong);
+}
+
+.cd-doc {
+	padding: var(--cd-space-3);
+	overflow-wrap: anywhere;
+}
+
+.cd-doc p,
+.cd-doc ul,
+.cd-doc pre {
+	margin: 0 0 var(--cd-space-2);
+}
+
+.cd-canvas {
+	flex: 1;
+	min-height: 0;
+	width: 100%;
+	border: 0;
+	background: var(--cd-color-surface);
+}
+
 .cd-md-inline-code {
 	padding: 0 var(--cd-space-1);
 }
@@ -359,6 +473,32 @@ pre {
 	color: var(--cd-color-accent);
 	font: inherit;
 	cursor: pointer;
+}
+
+.cd-compose {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--cd-space-2);
+	padding: var(--cd-space-2) var(--cd-space-3);
+	border-top: var(--cd-border-width) solid var(--cd-color-border);
+}
+
+.cd-compose textarea {
+	flex: 1;
+	min-width: 0;
+	resize: vertical;
+	background: var(--cd-control-bg);
+	color: inherit;
+	border: var(--cd-border-width) solid var(--cd-control-border);
+	border-radius: var(--cd-radius);
+	padding: var(--cd-space-1) var(--cd-space-2);
+	font: inherit;
+}
+
+.cd-compose-error {
+	flex-basis: 100%;
+	color: var(--cd-color-del);
 }
 
 .cd-card {

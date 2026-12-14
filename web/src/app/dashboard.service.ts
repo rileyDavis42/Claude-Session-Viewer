@@ -1,6 +1,5 @@
-import { Injectable, computed, signal } from '@angular/core';
-import type { DiffBase, MessageCosts, MessagePage, RepoDiff, SessionDetail, SessionSummary } from './api-types';
-import { parseDiff } from './parse-diff';
+import { Injectable, signal } from '@angular/core';
+import type { DiffBase, DocContent, MessageCosts, MessagePage, RepoDiff, SessionDetail, SessionFiles, SessionSummary } from './api-types';
 
 const REFRESH_DEBOUNCE_MS = 800;
 
@@ -9,14 +8,10 @@ export class DashboardService {
 	readonly sessions = signal<SessionSummary[]>([]);
 	readonly selectedId = signal<string | null>(null);
 	readonly detail = signal<SessionDetail | null>(null);
-	readonly diffBase = signal<DiffBase>('session');
-	readonly repos = signal<RepoDiff[]>([]);
 	readonly error = signal<string | null>(null);
 	readonly live = signal(false);
 
-	readonly parsedRepos = computed(() => this.repos().map((repo) => ({ ...repo, files: parseDiff(repo.diff) })));
-
-	// Message panes each follow their own agent, so they pull their own pages when told to.
+	// Message and Changes panes each hold their own agent or diff base, so they pull their own data when told to.
 	readonly #refreshListeners = new Set<() => void>();
 	#source: EventSource | null = null;
 	#refreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -34,15 +29,9 @@ export class DashboardService {
 
 	async select(id: string): Promise<void> {
 		this.selectedId.set(id);
-		this.repos.set([]);
 		this.detail.set(null);
 		this.#connect(id);
 		await this.refresh();
-	}
-
-	async setDiffBase(base: DiffBase): Promise<void> {
-		this.diffBase.set(base);
-		await this.#loadDiff();
 	}
 
 	onRefresh(listener: () => void): () => void {
@@ -52,7 +41,12 @@ export class DashboardService {
 
 	async refresh(): Promise<void> {
 		for (const listener of this.#refreshListeners) listener();
-		await Promise.all([this.#loadDetail(), this.#loadDiff()]);
+		await this.#loadDetail();
+	}
+
+	async fetchDiff(sessionId: string, base: DiffBase): Promise<RepoDiff[] | null> {
+		const result = await this.#get<{ repos: RepoDiff[] }>(`/api/sessions/${sessionId}/diff?base=${base}`);
+		return result?.repos ?? null;
 	}
 
 	fetchMessages(sessionId: string, agentId: string, since: number): Promise<MessagePage | null> {
@@ -61,6 +55,30 @@ export class DashboardService {
 
 	fetchCosts(sessionId: string, agentId: string): Promise<MessageCosts | null> {
 		return this.#get<MessageCosts>(`/api/sessions/${sessionId}/costs?agent=${encodeURIComponent(agentId)}`);
+	}
+
+	fetchFiles(sessionId: string): Promise<SessionFiles | null> {
+		return this.#get<SessionFiles>(`/api/sessions/${sessionId}/files`);
+	}
+
+	fetchDoc(sessionId: string, path: string): Promise<DocContent | null> {
+		return this.#get<DocContent>(`/api/sessions/${sessionId}/doc?path=${encodeURIComponent(path)}`);
+	}
+
+	/** Types a message into the session's terminal. Resolves to an error message, or null when it was sent. */
+	async sendMessage(sessionId: string, text: string): Promise<string | null> {
+		try {
+			const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/send`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ text }),
+			});
+			if (response.ok) return null;
+			const body: { error?: string } = await response.json().catch(() => ({}));
+			return body.error ?? `Send failed (${response.status})`;
+		} catch (error) {
+			return error instanceof Error ? error.message : String(error);
+		}
 	}
 
 	#connect(id: string): void {
@@ -83,19 +101,6 @@ export class DashboardService {
 		if (!id) return;
 		const detail = await this.#get<SessionDetail>(`/api/sessions/${id}`);
 		if (detail && this.selectedId() === id) this.detail.set(detail);
-	}
-
-	async #loadDiff(): Promise<void> {
-		const id = this.selectedId();
-		const base = this.diffBase();
-		if (!id) return;
-		const result = await this.#get<{ repos: RepoDiff[] }>(`/api/sessions/${id}/diff?base=${base}`);
-		if (!result || this.selectedId() !== id || this.diffBase() !== base) return;
-		// Re-parsing and re-binding a large diff every second freezes the page, so unchanged text is skipped.
-		const unchanged =
-			result.repos.length === this.repos().length &&
-			result.repos.every((repo, index) => repo.root === this.repos()[index].root && repo.label === this.repos()[index].label && repo.diff === this.repos()[index].diff);
-		if (!unchanged) this.repos.set(result.repos);
 	}
 
 	async #get<T>(url: string): Promise<T | null> {

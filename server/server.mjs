@@ -2,13 +2,14 @@
 // transcripts, runs git diff, and serves the built Angular app.
 import { createServer } from 'node:http';
 import { watch } from 'node:fs';
-import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, extname, join, normalize } from 'node:path';
+import { basename, dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { diffRepo, headSha, isLinkedWorktree, repoRoot } from './git.mjs';
 import { pricingInfo, startPricing } from './pricing.mjs';
 import { listSubagents, messageCosts, readTranscript, sessionSignature, sumCost, sumUsage } from './transcripts.mjs';
+import { listPanes, sendToPane } from './wezterm.mjs';
 
 const PORT = Number(process.env.CLAUDE_DASHBOARD_PORT) || 4777;
 const HOST = '127.0.0.1';
@@ -18,9 +19,17 @@ const STATE_FILE = join(HERE, '.state.json');
 const PROJECTS_DIR = join(homedir(), '.claude', 'projects');
 const THEMES_DIR = process.env.CLAUDE_DASHBOARD_THEMES || join(HERE, '..', 'themes');
 const THEME_FILE = /^[\w.-]+\.(json|css)$/;
+const CANVAS_DIR = process.env.CLAUDE_DASHBOARD_CANVAS || join(homedir(), '.claude', 'session-viewer');
+const SESSION_ID = /^[\w-]+$/;
+const DOC_FILE = /\.(md|markdown)$/i;
+const CANVAS_FILE = /^[\w.-]+\.(html|svg)$/i;
+const MAX_DOC_BYTES = 2 * 1024 * 1024;
+// Agent-written pages can carry text from tickets or the web, so they get an opaque origin and no network: they can't read this API or type into the terminal.
+const CANVAS_CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:";
 const DISCOVERED_SESSIONS = 15;
 const POLL_MS = 1000;
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
+const MAX_SEND_CHARS = 10000;
 const MIME = {
 	'.html': 'text/html; charset=utf-8',
 	'.js': 'text/javascript; charset=utf-8',
@@ -146,6 +155,66 @@ function onStatus(payload) {
 	notify(session.id);
 }
 
+// Sent by pane-hook.mjs on SessionStart (pane set) and SessionEnd (pane cleared), so a pane id that a shell has
+// since reused is never typed into.
+function onPane(payload) {
+	if (typeof payload?.session_id !== 'string') return;
+	const session = ensureSession(payload.session_id);
+	if (/^\d+$/.test(String(payload.pane_id ?? ''))) {
+		session.paneId = Number(payload.pane_id);
+		session.paneCwd = typeof payload.cwd === 'string' ? payload.cwd : (session.cwd ?? null);
+	} else {
+		delete session.paneId;
+		delete session.paneCwd;
+	}
+	scheduleSave();
+	notify(session.id);
+}
+
+function normalizeDir(value) {
+	let dir = String(value ?? '');
+	if (dir.startsWith('file://')) dir = decodeURIComponent(new URL(dir).pathname);
+	return dir.replace(/\\/g, '/').replace(/^\/(?=[a-z]:)/i, '').replace(/\/+$/, '').toLowerCase();
+}
+
+// Control characters would otherwise reach the terminal: an escape sequence can end a bracketed paste early and
+// turn the rest of the text into keystrokes.
+function cleanMessage(value) {
+	if (typeof value !== 'string') return '';
+	return value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '').trim();
+}
+
+async function sendToSession(session, rawText) {
+	const text = cleanMessage(rawText);
+	if (!text) return { status: 400, error: 'The message is empty.' };
+	if (text.length > MAX_SEND_CHARS) return { status: 413, error: `The message is over ${MAX_SEND_CHARS} characters.` };
+	if (session.paneId === undefined) {
+		return { status: 409, error: 'No WezTerm pane is registered for this session. Add the pane-hook.mjs hooks from the README and start a new session.' };
+	}
+	let panes;
+	try {
+		panes = await listPanes();
+	} catch (error) {
+		return { status: 502, error: `wezterm cli failed: ${error.message}` };
+	}
+	const pane = panes.find((candidate) => candidate.pane_id === session.paneId);
+	if (!pane) {
+		delete session.paneId;
+		delete session.paneCwd;
+		scheduleSave();
+		return { status: 409, error: 'The session\'s WezTerm pane has closed.' };
+	}
+	if (normalizeDir(pane.cwd) !== normalizeDir(session.paneCwd)) {
+		return { status: 409, error: 'That pane is no longer in the directory the session started in, so it may not be running Claude Code. Nothing was sent.' };
+	}
+	try {
+		await sendToPane(session.paneId, text);
+	} catch (error) {
+		return { status: 502, error: `wezterm cli failed: ${error.message}` };
+	}
+	return { status: 200 };
+}
+
 // Sessions that never sent a hook are still listed, straight from the transcripts on disk.
 async function discoverSessions() {
 	const found = [];
@@ -231,6 +300,7 @@ async function sessionDetail(session) {
 		cwd: session.cwd ?? main?.cwd ?? null,
 		hooked: Object.keys(session.baselines).length > 0,
 		status: session.status,
+		canSend: session.paneId !== undefined,
 		tokens: totals,
 		estimatedCost: { ...estimate, pricing: pricingInfo() },
 		agents,
@@ -278,6 +348,80 @@ async function sessionDiff(session, mode) {
 	const repos = [];
 	for (const root of roots) repos.push(await diffRepo(root, mode, session.baselines[root]));
 	return { repos };
+}
+
+function canvasDirOf(session) {
+	return SESSION_ID.test(session.id) ? join(CANVAS_DIR, session.id) : null;
+}
+
+async function fileEntry(path, extra) {
+	const info = await stat(path).catch(() => null);
+	return info?.isFile() ? { name: basename(path), updatedAt: info.mtimeMs, size: info.size, ...extra } : null;
+}
+
+// Docs are the markdown files the session's agents wrote (read from their Write and Edit calls) plus any in its canvas folder; visuals are the canvas folder's pages.
+async function sessionFiles(session) {
+	const agentByPath = new Map();
+	for (const agent of await agentsOf(session)) {
+		const state = await readTranscript(agent.path);
+		for (const path of state.writtenFiles) {
+			if (DOC_FILE.test(path)) agentByPath.set(normalize(path), agent.type);
+		}
+	}
+	const visuals = [];
+	const dir = canvasDirOf(session);
+	for (const name of dir ? await readdir(dir).catch(() => []) : []) {
+		if (DOC_FILE.test(name)) agentByPath.set(join(dir, name), 'canvas');
+		else if (CANVAS_FILE.test(name)) visuals.push(await fileEntry(join(dir, name)));
+	}
+	const docs = [];
+	for (const [path, agent] of agentByPath) docs.push(await fileEntry(path, { path, agent }));
+	const newestFirst = (list) => list.filter(Boolean).sort((a, b) => b.updatedAt - a.updatedAt);
+	return { docs: newestFirst(docs), visuals: newestFirst(visuals), canvasDir: dir };
+}
+
+// Only a path the session itself wrote is readable, so this can't be used to read arbitrary files.
+async function sessionDoc(session, path) {
+	const doc = (await sessionFiles(session)).docs.find((candidate) => candidate.path === path);
+	if (!doc) return null;
+	if (doc.size > MAX_DOC_BYTES) return { path, updatedAt: doc.updatedAt, text: `This file is over ${MAX_DOC_BYTES / 1024 / 1024} MB and isn't shown.` };
+	const text = await readFile(path, 'utf8').catch(() => null);
+	return text === null ? null : { path, updatedAt: doc.updatedAt, text };
+}
+
+async function serveCanvas(res, session, name) {
+	const dir = canvasDirOf(session);
+	const body = dir && CANVAS_FILE.test(name) ? await readFile(join(dir, name)).catch(() => null) : null;
+	if (body === null) {
+		sendJson(res, 404, { error: 'unknown visual' });
+		return;
+	}
+	res.writeHead(200, {
+		'Content-Type': MIME[extname(name).toLowerCase()],
+		'Content-Security-Policy': CANVAS_CSP,
+		'X-Content-Type-Options': 'nosniff',
+		'Cache-Control': 'no-store',
+	});
+	res.end(body);
+}
+
+// A subagent can add a visual long before the main transcript grows, so the folder is watched directly.
+async function watchCanvas() {
+	const timers = new Map();
+	try {
+		await mkdir(CANVAS_DIR, { recursive: true });
+		watch(CANVAS_DIR, { recursive: true }, (_event, filename) => {
+			const sessionId = String(filename ?? '').split(/[\\/]/)[0];
+			if (!sessionId) return;
+			clearTimeout(timers.get(sessionId));
+			timers.set(sessionId, setTimeout(() => {
+				timers.delete(sessionId);
+				notify(sessionId);
+			}, 150));
+		});
+	} catch {
+		console.warn(`Canvas folder can't be watched, visuals refresh with the transcript only: ${CANVAS_DIR}`);
+	}
 }
 
 function sendJson(res, status, body) {
@@ -374,6 +518,26 @@ async function handle(req, res) {
 		sendJson(res, 200, {});
 		return;
 	}
+	if (req.method === 'POST' && url.pathname === '/pane') {
+		onPane(JSON.parse(await readBody(req)));
+		sendJson(res, 200, {});
+		return;
+	}
+	if (req.method === 'POST' && segments[0] === 'api' && segments[1] === 'sessions' && segments[3] === 'send') {
+		// A JSON content type can't be sent by a cross-site form, and a cross-site fetch would need a CORS preflight.
+		if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) {
+			sendJson(res, 415, { error: 'expected application/json' });
+			return;
+		}
+		const session = sessions.get(segments[2] ?? '');
+		if (!session) {
+			sendJson(res, 404, { error: 'unknown session' });
+			return;
+		}
+		const result = await sendToSession(session, JSON.parse(await readBody(req))?.text);
+		sendJson(res, result.status, result.error ? { error: result.error } : {});
+		return;
+	}
 	if (req.method !== 'GET') {
 		sendJson(res, 405, { error: 'method not allowed' });
 		return;
@@ -406,6 +570,12 @@ async function handle(req, res) {
 			sendJson(res, 200, await sessionMessages(session, url.searchParams.get('agent') ?? 'main', since));
 		} else if (segments[3] === 'costs') sendJson(res, 200, await sessionCosts(session, url.searchParams.get('agent') ?? 'main'));
 		else if (segments[3] === 'diff') sendJson(res, 200, await sessionDiff(session, url.searchParams.get('base') ?? 'session'));
+		else if (segments[3] === 'files') sendJson(res, 200, await sessionFiles(session));
+		else if (segments[3] === 'doc') {
+			const doc = await sessionDoc(session, url.searchParams.get('path') ?? '');
+			if (doc) sendJson(res, 200, doc);
+			else sendJson(res, 404, { error: 'unknown document' });
+		} else if (segments[3] === 'canvas' && segments[4]) await serveCanvas(res, session, decodeURIComponent(segments[4]));
 		else sendJson(res, 404, { error: 'not found' });
 		return;
 	}
@@ -421,6 +591,7 @@ await startPricing(() => {
 	for (const stream of streams) stream.res.write(`event: changed\ndata: ${Date.now()}\n\n`);
 });
 watchThemes();
+await watchCanvas();
 createServer((req, res) => {
 	handle(req, res).catch((error) => {
 		if (!res.headersSent) sendJson(res, 500, { error: String(error?.message ?? error) });

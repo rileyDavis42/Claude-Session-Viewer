@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import type { DiffBase } from '../api-types';
+import { ChangeDetectionStrategy, Component, DestroyRef, type OnInit, computed, inject, input, signal } from '@angular/core';
+import type { DiffBase, RepoDiff } from '../api-types';
 import { DashboardService } from '../dashboard.service';
 import type { PanelContext } from '../dock/panel-context';
-import type { DiffFile } from '../parse-diff';
+import { type DiffFile, parseDiff } from '../parse-diff';
 
 const AUTO_OPEN_MAX_LINES = 400;
 
@@ -16,14 +16,14 @@ const AUTO_OPEN_MAX_LINES = 400;
 			<span class="cd-del">-{{ totals().removed }}</span>
 			<div class="cd-segmented">
 				@for (option of bases; track option.value) {
-					<button type="button" [attr.aria-pressed]="option.value === dashboard.diffBase()" (click)="dashboard.setDiffBase(option.value)">
+					<button type="button" [attr.aria-pressed]="option.value === base()" (click)="setBase(option.value)">
 						{{ option.label }}
 					</button>
 				}
 			</div>
 		</div>
 		<div class="cd-pane-body">
-			@for (repo of dashboard.parsedRepos(); track repo.root) {
+			@for (repo of parsedRepos(); track repo.root) {
 				<div class="cd-repo">
 					<span class="cd-mono">{{ repo.root }}</span> <span class="cd-muted">{{ repo.label }}</span>
 					@if (repo.untrackedOmitted > 0) {
@@ -70,9 +70,48 @@ const AUTO_OPEN_MAX_LINES = 400;
 		</div>
 	`,
 })
-export class DiffPanel {
+export class DiffPanel implements OnInit {
 	readonly context = input.required<PanelContext>();
 	readonly dashboard = inject(DashboardService);
+
+	// Each pane keeps its own base and diff, so several can compare different bases side by side.
+	readonly base = signal<DiffBase>('session');
+	readonly repos = signal<RepoDiff[]>([]);
+	readonly parsedRepos = computed(() => this.repos().map((repo) => ({ ...repo, files: parseDiff(repo.diff) })));
+	#loadedFor: string | null = null;
+
+	constructor() {
+		const stop = this.dashboard.onRefresh(() => void this.#load());
+		inject(DestroyRef).onDestroy(stop);
+	}
+
+	ngOnInit(): void {
+		const saved = this.context().params['base'];
+		if (saved === 'session' || saved === 'branch' || saved === 'uncommitted') this.base.set(saved);
+		void this.#load();
+	}
+
+	setBase(base: DiffBase): void {
+		this.base.set(base);
+		this.context().api.updateParameters({ base });
+		void this.#load();
+	}
+
+	async #load(): Promise<void> {
+		const session = this.dashboard.selectedId();
+		const base = this.base();
+		if (!session) return;
+		if (this.#loadedFor !== session) {
+			this.#loadedFor = session;
+			this.repos.set([]);
+		}
+		const repos = await this.dashboard.fetchDiff(session, base);
+		if (!repos || this.dashboard.selectedId() !== session || this.base() !== base) return;
+		// Re-parsing and re-binding a large diff every second freezes the page, so unchanged text is skipped.
+		const current = this.repos();
+		const unchanged = repos.length === current.length && repos.every((repo, index) => repo.root === current[index].root && repo.label === current[index].label && repo.diff === current[index].diff);
+		if (!unchanged) this.repos.set(repos);
+	}
 
 	readonly bases: { value: DiffBase; label: string }[] = [
 		{ value: 'session', label: 'Since session start' },
@@ -96,7 +135,7 @@ export class DiffPanel {
 
 	readonly totals = computed(() => {
 		const totals = { files: 0, added: 0, removed: 0 };
-		for (const repo of this.dashboard.parsedRepos()) {
+		for (const repo of this.parsedRepos()) {
 			for (const file of repo.files) {
 				totals.files += 1;
 				totals.added += file.added;

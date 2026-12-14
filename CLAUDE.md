@@ -36,13 +36,18 @@ There are no tests. To verify, build the web app and hit the API (for example `c
 
 ## What's been built
 
-- Dockable panes: Messages (one per agent), Changes, Cost, Tokens, Agents, MCP calls, Tools. The layout is saved in the browser.
+- Dockable panes: Messages (one per agent), Changes, Cost, Tokens, Agents, MCP calls, Tools, Documents, Canvas. The layout is saved in the browser.
 - Live themes from `themes/`, picked in the top bar and reloaded when the file is saved.
 - Per-message cost: the Messages pane's **Cost** checkbox and `/api/sessions/:id/costs`. The details:
   - Cost = transcript usage × LiteLLM prices.
   - 1-hour cache writes bill at 2× the input rate. 5-minute writes use the table's `cache_creation` price.
   - A tool result's `+$` is capped at its own size (≈ chars / 3.5 tokens).
   - The total runs a few percent below the status line's figure because some Claude Code calls never reach the transcript. That's expected, not a bug.
+- Documents pane: the markdown files a session's agents wrote, found from their Write and Edit calls (`writtenFiles` in `transcripts.mjs`), plus any `.md` in the session's canvas folder. `/api/sessions/:id/doc` serves only paths on that list. `markdown.ts` is a hand-written subset (tables, nested lists, links, quotes, rules, frontmatter as code); extend it there, don't add a markdown library.
+- Canvas pane: agent-written `.html`/`.svg` files in `~/.claude/session-viewer/<session-id>/` (`CLAUDE_DASHBOARD_CANVAS`), shown in an iframe. Agents learn the contract from the personal `session-canvas` skill. The sandbox is the security boundary, so keep all three parts:
+  - the iframe is `sandbox="allow-scripts"` with no `allow-same-origin`;
+  - `/api/sessions/:id/canvas/:name` sends a CSP with `sandbox` and no network sources;
+  - `isLocalRequest` rejects the resulting `null` origin. Without these a page built from ticket or web text could read transcripts or reach `/send`, which types into the terminal.
 - Session titles: built from the first real prompt. Command tags (`<command-name>` and similar), "Request interrupted" lines and other weak prompts are skipped, so a title never shows raw tags.
 
 ## Standards

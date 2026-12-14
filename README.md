@@ -16,11 +16,24 @@ UI development with live reload: `npm start` in one pane, `npm run dev` in anoth
 
 ## Layout
 
-Every pane (Messages, Changes, Cost, Tokens, Agents, MCP calls, Tools) is a dockable panel
+Every pane (Messages, Changes, Cost, Tokens, Agents, MCP calls, Tools, Documents, Canvas) is a dockable panel
 ([dockview](https://dockview.dev)): drag a tab to split, stack as tabs, or float it; drag the
 borders to resize. The layout is saved in the browser and restored on reload. "Add pane" reopens a
 closed one, and "Reset layout" goes back to the default. Messages can be open several times, one
 per agent; click an agent in the Agents pane to open its log.
+
+### Documents and Canvas
+
+**Documents** renders the markdown files the session's agents wrote (found from their Write and
+Edit calls, subagents included), newest first. It needs nothing from the agent, and it only reads
+files on that list.
+
+**Canvas** shows visuals an agent made for the session: any self-contained `.html` or `.svg` file in
+`~/.claude/session-viewer/<session-id>/` (or the folder in `CLAUDE_DASHBOARD_CANVAS`). The pane
+reloads when the file is rewritten. Pages run in a sandbox with scripts allowed and nothing else:
+no network, no access to the dashboard's API, no form submission. So a visual must inline its
+styles, scripts and images, and can't load a chart library from a CDN. A `.md` file in the same
+folder shows up under Documents.
 
 ## Themes
 
@@ -46,6 +59,8 @@ in `CLAUDE_DASHBOARD_THEMES`), are picked in the top bar, and reload live when t
 | Diff                | `git diff` in every repo or worktree the session's hooks reported                   |
 | Cost, context %     | The status line payload (`cost.total_cost_usd`), forwarded by `server/statusline.mjs` |
 | Per-message cost    | Transcript token usage × model prices (see below)                                   |
+| Documents           | Markdown paths from the transcripts' Write and Edit calls, read from disk           |
+| Canvas              | Files in `~/.claude/session-viewer/<session-id>/`, watched for changes              |
 
 ### Per-message cost
 
@@ -85,6 +100,27 @@ request fails fast and Claude Code carries on.
 ```
 
 Keep the existing `SessionStart` session-id hook; add the new entry beside it.
+
+### Sending messages
+
+The input under the main agent's Messages pane types into the terminal the session runs in, with
+`wezterm cli send-text`. It works only for sessions started in WezTerm, and only for the main agent
+(subagents can't take outside input). Start the server from a WezTerm pane: it then uses the `wezterm`
+CLI beside the running build (from `WEZTERM_EXECUTABLE`), which matters when more than one WezTerm
+version is installed. `CLAUDE_DASHBOARD_WEZTERM` overrides the path.
+
+`HTTP` hooks can't read environment variables, so the pane id comes from a command hook. Add it
+beside the entries above, with the path to this repo's copy:
+
+```json
+"SessionStart": [{ "hooks": [{ "type": "command", "command": "node \"C:/Users/RDavis2/Documents/Helper Applications/Claude-Session-Viewer/server/pane-hook.mjs\"", "timeout": 2 }] }],
+"SessionEnd":   [{ "hooks": [{ "type": "command", "command": "node \"C:/Users/RDavis2/Documents/Helper Applications/Claude-Session-Viewer/server/pane-hook.mjs\"", "timeout": 2 }] }]
+```
+
+Only sessions that start after the hook is added are registered. Before typing, the server checks that
+the pane still exists and is in the directory the session started in; `SessionEnd` clears the pane so
+a shell that reuses its id isn't typed into. A message submitted while Claude is mid-turn is queued by
+Claude Code, as if typed there.
 
 Status line: copy `server/statusline.mjs` somewhere outside this repo (it has no imports), such as
 your dotfiles, and point the status line at it. It prints `Cost: $x.xx` and forwards the payload

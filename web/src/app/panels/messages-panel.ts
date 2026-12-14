@@ -81,6 +81,26 @@ import { MarkdownView } from '../markdown-view';
 				}
 			</div>
 		</div>
+		@if (agentId() === 'main') {
+			<form class="cd-compose" (submit)="$event.preventDefault(); send()">
+				@if (dashboard.detail()?.canSend) {
+					<textarea
+						rows="2"
+						placeholder="Message the main agent (Enter to send, Shift+Enter for a new line)"
+						[value]="draft()"
+						[disabled]="sending()"
+						(input)="onDraftInput($event)"
+						(keydown)="onDraftKeydown($event)"
+					></textarea>
+					<button type="submit" [disabled]="sending() || draft().trim() === ''">{{ sending() ? 'Sending…' : 'Send' }}</button>
+				} @else {
+					<span class="cd-muted">Sending is off: this session has no registered WezTerm pane. See "Sending messages" in the README.</span>
+				}
+				@if (sendError(); as problem) {
+					<span class="cd-compose-error" role="alert">{{ problem }}</span>
+				}
+			</form>
+		}
 	`,
 })
 export class MessagesPanel implements OnInit {
@@ -119,6 +139,36 @@ export class MessagesPanel implements OnInit {
 		if (typeof saved === 'string') this.agentId.set(saved);
 		this.showCost.set(this.context().params['showCost'] === true);
 		void this.#load();
+	}
+
+	readonly draft = signal('');
+	readonly sending = signal(false);
+	readonly sendError = signal<string | null>(null);
+
+	onDraftInput(event: Event): void {
+		if (!(event.target instanceof HTMLTextAreaElement)) return;
+		this.draft.set(event.target.value);
+		this.sendError.set(null);
+	}
+
+	onDraftKeydown(event: KeyboardEvent): void {
+		// isComposing: Enter confirms an IME candidate and must not send.
+		if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+		event.preventDefault();
+		void this.send();
+	}
+
+	async send(): Promise<void> {
+		const session = this.dashboard.selectedId();
+		const text = this.draft().trim();
+		if (!session || !text || this.sending()) return;
+		this.sending.set(true);
+		this.sendError.set(null);
+		const problem = await this.dashboard.sendMessage(session, text);
+		this.sending.set(false);
+		// The draft is kept on failure so a refused send can be retried without retyping.
+		if (problem) this.sendError.set(problem);
+		else this.draft.set('');
 	}
 
 	isClamped(uuid: string, index: number, text: string): boolean {

@@ -1,7 +1,9 @@
 import type { InputSignal, Type } from '@angular/core';
 import { AgentsPanel } from '../panels/agents-panel';
+import { CanvasPanel } from '../panels/canvas-panel';
 import { CostPanel } from '../panels/cost-panel';
 import { DiffPanel } from '../panels/diff-panel';
+import { DocsPanel } from '../panels/docs-panel';
 import { McpPanel } from '../panels/mcp-panel';
 import { MessagesPanel } from '../panels/messages-panel';
 import { TokensPanel } from '../panels/tokens-panel';
@@ -31,12 +33,14 @@ export const PANELS: readonly PanelDefinition[] = [
 		multiple: true,
 		title: (params) => `Messages · ${typeof params['agentLabel'] === 'string' ? params['agentLabel'] : 'main'}`,
 	},
-	{ kind: 'diff', label: 'Changes', component: DiffPanel, multiple: false, title: fixed('Changes') },
-	{ kind: 'cost', label: 'Cost', component: CostPanel, multiple: false, title: fixed('Cost') },
-	{ kind: 'tokens', label: 'Tokens', component: TokensPanel, multiple: false, title: fixed('Tokens') },
-	{ kind: 'agents', label: 'Agents', component: AgentsPanel, multiple: false, title: fixed('Agents') },
-	{ kind: 'mcp', label: 'MCP calls', component: McpPanel, multiple: false, title: fixed('MCP calls') },
-	{ kind: 'tools', label: 'Tools', component: ToolsPanel, multiple: false, title: fixed('Tools') },
+	{ kind: 'diff', label: 'Changes', component: DiffPanel, multiple: true, title: fixed('Changes') },
+	{ kind: 'cost', label: 'Cost', component: CostPanel, multiple: true, title: fixed('Cost') },
+	{ kind: 'tokens', label: 'Tokens', component: TokensPanel, multiple: true, title: fixed('Tokens') },
+	{ kind: 'agents', label: 'Agents', component: AgentsPanel, multiple: true, title: fixed('Agents') },
+	{ kind: 'mcp', label: 'MCP calls', component: McpPanel, multiple: true, title: fixed('MCP calls') },
+	{ kind: 'tools', label: 'Tools', component: ToolsPanel, multiple: true, title: fixed('Tools') },
+	{ kind: 'docs', label: 'Documents', component: DocsPanel, multiple: true, title: fixed('Documents') },
+	{ kind: 'canvas', label: 'Canvas', component: CanvasPanel, multiple: true, title: fixed('Canvas') },
 ];
 
 export const PANELS_BY_KIND = new Map(PANELS.map((panel) => [panel.kind, panel]));
